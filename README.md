@@ -1,10 +1,10 @@
 # 📥 Telegram Restricted Media Downloader Bot
 
-![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![VPS 24/7](https://img.shields.io/badge/VPS-24%2F7-orange)
 
-Download restricted Telegram videos/photos/files through **your own account session** and receive them via your bot.
+Download restricted Telegram videos/photos/files through **your own account session** (Kurigram / MTProto) and receive them via your bot. Requires **Python 3.11+**.
 
 သင့် Telegram account session ကနေ restricted media တွေကို download လုပ်ပြီး bot ကနေ ပြန်ပို့ပေးမယ်။
 
@@ -20,7 +20,8 @@ Download restricted Telegram videos/photos/files through **your own account sess
 - 🌐 **Web video download** — YouTube / TikTok / Facebook (video·reel·story) / Instagram (video·reel·story) / X + hundreds of sites (yt-dlp). **PDF & direct file links** supported too
 - 📊 `/stats` — download stats (day / 30 days / all-time)
 - 🎵 `/mp3` — extract audio from video
-- 👥 `/adduser` `/deluser` `/users` — multi-user (owner only)
+- 👥 `/adduser` `/deluser` `/users` `/extend` `/admin` `/quota` `/join` — multi-user (owner only)
+- 📊 `/quota` — check your download quota; owner can set `/quota <id> [GB|off]`
 - 👁️ `/watch` — auto-download new posts from channels (checks every 5 min)
 - 📶 Live download progress %
 - 🗜️ `/quality high|low` — low = compressed 720p (saves bandwidth). The bot also asks **Low/High per download** for video links (Telegram video / YouTube / direct .mp4); PDFs and other non-video files skip the prompt
@@ -32,7 +33,8 @@ Download restricted Telegram videos/photos/files through **your own account sess
 - ✂️ `/trim <start> <end>` — cut a video segment (e.g. `/trim 0:10 0:45`)
 - 🔍 `/find <channel> <keyword>` — search media in a channel, tap number to download
 - 🐦 **X/Twitter no-login cascade** — FxTwitter → VxTwitter → syndication CDN before yt-dlp (works for age-restricted tweets yt-dlp can't see); `/xtimeline @user [n]` downloads latest videos from a public profile
-- 🧩 **YouTube PO-token provider** (optional) — `bgutil-ytdlp-pot-provider` server to beat YouTube "not a bot" blocks on VPS IPs (`POT_PROVIDER_URL`)
+- 🧩 **YouTube PO-token provider** (optional) — `bgutil-ytdlp-pot-provider` **2.0.2+** server to beat YouTube "not a bot" blocks on VPS IPs (`POT_PROVIDER_URL`). Plugin and Docker image versions must match.
+- 🦕 **Deno JS runtime** — required for full YouTube support with current yt-dlp (`yt-dlp[default]` ships the EJS solver scripts; Deno itself is installed by `install.sh` / `update.sh`)
 - ⚡ **file_id cache** — repeat links are re-sent instantly from Telegram's servers, no re-download; `/clearcache` (owner only), entries auto-expire after 30 days
 - 🍪 **Per-site cookies** — `cookies_youtube.txt` / `cookies_instagram.txt` / `cookies_twitter.txt` / `cookies_tiktok.txt` (fallback: shared `cookies.txt`); **proxy** support via `YTDLP_PROXY` (e.g. `socks5://user:pass@host:port`)
 - 🛡️ **Download integrity check** — every web video is ffprobe-verified after download (truncated/corrupt files are auto-retried, never silently sent); soundless videos get a silent audio track so Telegram shows them as video instead of GIF
@@ -47,6 +49,12 @@ Download restricted Telegram videos/photos/files through **your own account sess
 - 📁 **More file hosts** (v6.8.0) — Dropbox / WeTransfer / send.vis.ee / Mega4Upload (joins MEGA / MediaFire / pCloud / Google Drive)
 - 📁 **UploadNow** (v6.8.1) — uploadnow.io share links, anonymous download (no login needed)
 - ⏹️ **`/dl` cancel** (v6.10.0) — active downloads (torrent + web + stream) with live % and a ❌ button each; cancelling a web/stream download aborts it mid-way (yt-dlp hook / HTTP chunk checks), MEGA finishes then discards
+- ☁️ `/drivestatus` — Google Drive upload status / setup
+- 🔄 `/setconvert [ask|always|never]` — MKV torrent convert prompt
+- 🚫 `/blacklist` `/setminseeders` — follow auto-download filters
+- 🧲 `/totorrent <magnet>` — magnet → `.torrent` file
+- 👀 `/watchdead <magnet>` — watch a dead magnet until seeders appear
+- 🔍 `/ytcheck [url]` — YouTube pipeline diagnostics (owner only)
 
 > ⚠️ **Torrent note:** some VPS providers prohibit torrent traffic (copyright complaints can get the VPS suspended) and torrenting shares bandwidth with other services on the box. Seeding is disabled by the bot (`--seed-time=0`), but prefer legal torrents.
 
@@ -57,17 +65,17 @@ Download restricted Telegram videos/photos/files through **your own account sess
 
 ## 🚀 Run on VPS 24/7 (one command)
 
-On a fresh **Ubuntu 22.04+** VPS as root:
+On a fresh **Ubuntu 24.04+** VPS as root (Python 3.11+ required):
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/sankahchan/telegram-video-bot/main/install.sh) https://github.com/sankahchan/telegram-video-bot.git
 ```
 
 The script will:
-1. Install Python3, git, dependencies
-2. Clone the repo to `/opt/tg-video-bot`
+1. Install Python 3.11+, git, ffmpeg, Deno, Playwright Chromium, and Python dependencies
+2. Clone the repo to `/opt/tg-video-bot` (re-running keeps an existing `.env` and JSON stores)
 3. Ask for `API_ID` / `API_HASH` / `BOT_TOKEN` / `SESSION_STRING` → saves to `.env`
-4. Install a **systemd service** → bot runs 24/7 with auto-restart
+4. Install a **systemd service** that runs as the dedicated `tg-video-bot` user → bot runs 24/7 with auto-restart
 
 Useful commands:
 
@@ -83,6 +91,8 @@ bash /opt/tg-video-bot/update.sh  # update from GitHub
 ```bash
 cp .env.example .env   # fill in your values
 pip install -r requirements.txt
+python -m playwright install chromium   # optional watch-page fallback
+# YouTube needs Deno on PATH: https://docs.deno.com/runtime/getting_started/installation/
 ./start.sh             # or: python bot.py
 ```
 
@@ -104,8 +114,10 @@ Get `BOT_TOKEN`: [@BotFather](https://t.me/BotFather) → /newbot
 | `SESSION_STRING` | Your user session (via `generate_session.py`) |
 | `ALLOWED_USER_IDS` | Comma-separated Telegram user IDs allowed to use the bot |
 | `DOWNLOAD_WORKERS` | Parallel download connections (default 8) |
+| `NIGHT_MIN_MB` | Night-queue threshold in MB (default 100) |
 | `POT_PROVIDER_URL` | YouTube PO-token provider server (optional, default `http://127.0.0.1:4416`) |
 | `YTDLP_PROXY` | Proxy for yt-dlp downloads (optional, e.g. `socks5://user:pass@host:port`) |
+| `TMDB_API_KEY` | Free TMDB key for `/stream` movie/series search |
 | `COBALT_API_URL` / `COBALT_API_KEY` | Self-hosted cobalt API for the YouTube fallback chain (optional) |
 
 ### YouTube fallback chain: Cobalt → Piped → Invidious (v6.3.0, automatic)
@@ -136,8 +148,10 @@ server can generate PO tokens that lift the block. Bind it to **localhost only**
 ```bash
 docker run --name bgutil-provider -d --init \
   -p 127.0.0.1:4416:4416 \
-  brainicism/bgutil-ytdlp-pot-provider
+  brainicism/bgutil-ytdlp-pot-provider:2.0.2
 ```
+
+Use plugin **and** server **2.0.2 or newer** (2.0.0 fixed the RCE in GHSA-qpv9-8xfj-xx9m; 2.0.2 patches remaining CVEs). Keep the published port on `127.0.0.1` — the server has no auth.
 
 The bot auto-detects the server at `POT_PROVIDER_URL` (default `http://127.0.0.1:4416`);
 if it's not running, the bot silently falls back to the normal flow.
@@ -164,10 +178,23 @@ guarantees success; YouTube may still block aggressively-flagged IPs.
 |---|---|
 | `bot.py` | Main bot |
 | `web_download.py` | yt-dlp web downloads, PO-token, proxy, per-site cookies |
-| `x_media.py` | X/Twitter no-login cascade + timeline scraping |
+| `fast_download.py` | Parallel Telegram media download |
+| `filehost.py` | MEGA / MediaFire / pCloud / Dropbox / WeTransfer / Send / Mega4Upload / UploadNow |
+| `media_tools.py` | ffmpeg helpers (mp3, trim, compress, iOS remux) |
+| `store.py` | JSON stores (stats, users, watchlist, queue, settings, bookmarks) |
 | `filecache.py` | URL → Telegram file_id cache |
+| `follow.py` | Series RSS / EZTV auto-follow |
+| `torrent_download.py` / `torrent_health.py` | Magnet / `.torrent` download via aria2c |
+| `x_media.py` / `tiktok_media.py` / `vk_media.py` | Site-specific no-login extractors |
+| `embed.py` / `embed_providers.py` / `watch.py` / `watch_browser.py` | `/stream` and `/watchlink` resolvers |
+| `yt_fallback.py` | YouTube Cobalt → Piped → Invidious fallback |
+| `gdrive.py` / `gdrive_auth.py` | Google Drive upload for files over the Telegram cap |
+| `sendshare.py` | send.vis.ee downloads |
+| `subs.py` | Subtitle search/download |
+| `deadwatch.py` | Dead-magnet watchlist |
 | `generate_session.py` | Create user session string |
 | `install.sh` | VPS one-command installer |
 | `update.sh` | Update bot from GitHub on VPS |
 | `start.sh` | Local run script |
 | `requirements.txt` | Python dependencies |
+| `.env.example` | Environment variable template |

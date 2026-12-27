@@ -6,7 +6,7 @@ with a one-tap download button. Entries persist in deadwatch.json.
 """
 import time
 
-from store import _load, _save
+from store import _load, _save, locked_methods
 
 MAX_WATCH = 20  # per user
 
@@ -62,3 +62,6 @@ class DeadWatchStore:
             e["last_check"] = int(time.time())
             e["last_seeders"] = seeders
             self._write(d)
+
+
+locked_methods(DeadWatchStore)

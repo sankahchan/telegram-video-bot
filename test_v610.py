@@ -405,16 +405,18 @@ s2 = bot._search_sorted(R, "mp4")
 check("mp4-first", [r["info_hash"] for r in s2] == ["b" * 40, "c" * 40, "a" * 40])
 kb = bot._search_kb(key, R, "seeders")
 rows = kb.inline_keyboard
-check("sort row + 3 results", len(rows) == 4)
+check("best + sort rows + 3 results", len(rows) == 5)
+check("best button callback",
+      rows[0][0].callback_data == f"sbest:{key}")
 check("sort buttons callbacks",
-      rows[0][0].callback_data == f"ssort:{key}:seeders"
-      and rows[0][1].callback_data == f"ssort:{key}:mp4")
+      rows[1][0].callback_data == f"ssort:{key}:seeders"
+      and rows[1][1].callback_data == f"ssort:{key}:mp4")
 check("result buttons are dl:",
-      all(r2[0].callback_data.startswith("dl:") for r2 in rows[1:]))
+      all(r2[0].callback_data.startswith("dl:") for r2 in rows[2:]))
 big = [{"info_hash": f"{i:040x}"[-40:], "name": f"M{i}", "size": 10**9, "seeders": i}
        for i in range(20)]
 kb2 = bot._search_kb("k" * 12, big, "seeders")
-check("12 results shown", len(kb2.inline_keyboard) == 13)  # 1 sort row + 12
+check("12 results shown", len(kb2.inline_keyboard) == 14)  # best + sort + 12
 m = re.fullmatch(r"ssort:([0-9a-f]{12}):(seeders|mp4)", f"ssort:{key}:mp4")
 check("ssort regex", m and m.group(2) == "mp4")
 src = open(os.path.join(REPO, "bot.py")).read()

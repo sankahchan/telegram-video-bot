@@ -1,9 +1,10 @@
 """
-Parallel (multi-connection) Telegram file downloader for Pyrogram.
+Parallel (multi-connection) Telegram file downloader for Kurigram.
 
-Pyrogram's download_media() fetches 1MB chunks SEQUENTIALLY over a single
-connection. On high-latency links (e.g. Asia -> Telegram's EU data centers)
-throughput gets capped at roughly chunk_size / round_trip_time.
+Kurigram (Pyrogram-compatible) download_media() fetches 1MB chunks
+SEQUENTIALLY over a single connection. On high-latency links (e.g. Asia ->
+Telegram's EU data centers) throughput gets capped at roughly
+chunk_size / round_trip_time.
 
 This module splits the file into chunk ranges and downloads them CONCURRENTLY
 via multiple get_file() media sessions, then assembles the parts.
@@ -17,7 +18,7 @@ import shutil
 
 from pyrogram.file_id import FileId
 
-CHUNK_SIZE = 1024 * 1024  # must match Pyrogram's internal download chunk size
+CHUNK_SIZE = 1024 * 1024  # must match Kurigram's internal download chunk size
 
 
 def _get_media(msg):
@@ -62,7 +63,7 @@ async def fast_download(client, msg, dest_path, workers=8, progress=None):
 
     async def fetch(idx, cstart, cend, part_path):
         count = cend - cstart  # chunks
-        # NOTE: Pyrogram's get_file() swallows errors internally —
+        # NOTE: Kurigram's get_file() swallows errors internally —
         # the generator just STOPS early instead of raising. So a worker
         # can silently deliver a short part; we MUST verify the size
         # and retry, otherwise the assembled file is truncated/corrupt.

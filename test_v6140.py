@@ -93,8 +93,14 @@ def _remove_fake_playwright():
     sys.modules.pop("playwright.sync_api", None)
 
 
+def _hide_playwright():
+    """Pretend the pip package is absent even if it is installed in the env."""
+    sys.modules["playwright"] = None
+    sys.modules["playwright.sync_api"] = None
+
+
 # 1: no playwright installed -> browser_available() False, fetch -> None
-_remove_fake_playwright()
+_hide_playwright()
 check("no playwright: browser_available() False",
       browser_available() is False)
 check("no playwright: fetch returns None",

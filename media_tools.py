@@ -19,14 +19,52 @@ def _need_ffmpeg():
         )
 
 
-async def _run_ffmpeg(args):
+# Stuck ffmpeg jobs must not hang a download forever. 30 minutes is enough
+# for remux/compress of files under the Telegram ~2GB cap on a typical VPS.
+FFMPEG_TIMEOUT_SEC = float(os.environ.get("FFMPEG_TIMEOUT_SEC", "1800") or 1800)
+
+
+async def _stop_ffmpeg(proc) -> None:
+    """Terminate a running ffmpeg process, then kill if it ignores SIGTERM."""
+    if proc.returncode is not None:
+        return
+    try:
+        proc.terminate()
+    except ProcessLookupError:
+        return
+    try:
+        await asyncio.wait_for(proc.wait(), timeout=5)
+        return
+    except (asyncio.TimeoutError, ProcessLookupError):
+        pass
+    try:
+        proc.kill()
+    except ProcessLookupError:
+        return
+    try:
+        await proc.wait()
+    except ProcessLookupError:
+        pass
+
+
+async def _run_ffmpeg(args, timeout: float | None = None):
     _need_ffmpeg()
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg", "-y", *args,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.PIPE,
     )
-    _, err = await proc.communicate()
+    limit = FFMPEG_TIMEOUT_SEC if timeout is None else timeout
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), timeout=limit)
+    except asyncio.TimeoutError:
+        await _stop_ffmpeg(proc)
+        raise RuntimeError(
+            f"ffmpeg timed out after {limit:g}s — job ကို ရပ်လိုက်ပါတယ်.\n"
+            f"ffmpeg timed out after {limit:g}s and was stopped.")
+    except asyncio.CancelledError:
+        await _stop_ffmpeg(proc)
+        raise
     if proc.returncode != 0:
         # Keep the tail of ffmpeg's own error output — a bare
         # "ffmpeg error" made VPS failures (e.g. the iOS remux one)

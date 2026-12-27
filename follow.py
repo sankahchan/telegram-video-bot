@@ -11,7 +11,7 @@ import time
 import feedparser
 import httpx
 
-from store import _load, _save
+from store import _load, _save, locked_methods
 
 
 class FollowStore:
@@ -114,6 +114,8 @@ class FollowStore:
         except KeyError:
             return 99
 
+
+locked_methods(FollowStore)
 
 MAX_ATTEMPTS = 3  # transient failures (no seeders yet) retry this many polls
 

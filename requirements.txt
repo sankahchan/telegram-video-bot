@@ -1,13 +1,13 @@
-pyrogram>=2.0.106
-tgcrypto>=1.2.5
+kurigram[fast]>=2.2.22
 python-telegram-bot[job-queue]>=21.0,<23
 python-dotenv>=1.0.0
-yt-dlp>=2025.05.22
+yt-dlp[default]>=2025.11.12
 httpx>=0.27
-bgutil-ytdlp-pot-provider>=1.1.0
+requests>=2.31.0
+bgutil-ytdlp-pot-provider>=2.0.2
 feedparser>=6.0.0
 google-api-python-client>=2.0.0
 google-auth-oauthlib>=1.0.0
-mega.py
+mega.py-v2>=2.1.0
 cryptography>=41.0.0  # send.vis.ee (Mozilla Send protocol) downloads
-playwright>=1.44  # v6.14.0: headless-Chromium fallback for Cloudflare-challenged watch pages (VPS also needs one-time: python -m playwright install chromium && python -m playwright install-deps chromium)
+playwright>=1.44  # headless-Chromium fallback for Cloudflare-challenged watch pages
