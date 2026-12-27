@@ -5,6 +5,7 @@ set -euo pipefail
 
 INSTALL_DIR="/opt/tg-video-bot"
 SERVICE_NAME="tg-video-bot"
+SERVICE_USER="tg-video-bot"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "❌ root နဲ့ run ပါ: sudo bash $INSTALL_DIR/update.sh"
@@ -22,18 +23,30 @@ if [ "${UPDATE_REEXEC:-}" != "1" ]; then
   exec bash "$0" "$@"
 fi
 echo "🔍 Code စစ်နေပါတယ်..."
-./venv/bin/python -m py_compile bot.py store.py web_download.py media_tools.py fast_download.py generate_session.py \
-  x_media.py tiktok_media.py torrent_download.py filecache.py watch.py watch_browser.py \
-  || { echo "❌ Code error တွေ့လို့ restart မလုပ်ပါ — အဟောင်း ဆက်� run နေမယ်."; exit 1; }
+./venv/bin/python -m py_compile ./*.py \
+  || { echo "❌ Code error တွေ့လို့ restart မလုပ်ပါ — အဟောင်း ဆက် run နေမယ်."; exit 1; }
 echo "📚 Dependencies update..."
 ./venv/bin/pip install -q -r requirements.txt
 # YouTube က ခဏခဏ ပြောင်းလို့ yt-dlp ကို latest ထားမှ ရမယ်
-./venv/bin/pip install -q -U yt-dlp
+./venv/bin/pip install -q -U "yt-dlp[default]"
+echo "🦕 Deno (YouTube JS runtime) စစ်နေပါတယ်..."
+if ! command -v deno >/dev/null 2>&1; then
+  echo "📥 Deno မရှိသေးလို့ install လုပ်နေပါတယ်..."
+  curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh -s -- -y \
+    || echo "⚠️ Deno install မအောင်မြင်ပါ — YouTube formats အချို့ ပျောက်နိုင်ပါတယ်."
+fi
 echo "🌐 Headless browser (watch-page Cloudflare fallback) စစ်နေပါတယ်..."
-# v6.14.0: one-time Playwright Chromium install (~170MB). Guarded so a
+# one-time Playwright Chromium install (~170MB). Guarded so a
 # failed install NEVER blocks the bot restart — the code degrades to its
 # old behavior when the browser is missing.
-if ! ./venv/bin/python -c "
+BROWSERS_PATH="$INSTALL_DIR/.playwright"
+mkdir -p "$BROWSERS_PATH"
+RUN_AS=()
+if id -u "$SERVICE_USER" >/dev/null 2>&1; then
+  RUN_AS=(sudo -u "$SERVICE_USER")
+fi
+if ! "${RUN_AS[@]}" env PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_PATH" \
+  ./venv/bin/python -c "
 from playwright.sync_api import sync_playwright
 import os
 p = sync_playwright().start()
@@ -42,13 +55,14 @@ p.stop()
 raise SystemExit(0 if ok else 1)
 " 2>/dev/null; then
   echo "📥 Playwright Chromium install လုပ်နေပါတယ် (တစ်ခါသာ)..."
-  (./venv/bin/python -m playwright install chromium \
-    && ./venv/bin/python -m playwright install-deps chromium) \
+  (./venv/bin/python -m playwright install-deps chromium \
+    && "${RUN_AS[@]}" env PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_PATH" \
+         ./venv/bin/python -m playwright install chromium) \
     || echo "⚠️ Browser install မအောင်မြင်ပါ — bot က old behavior နဲ့ ဆက် run မယ်."
 fi
 echo "🎬 ffmpeg စစ်နေပါတယ်..."
 if ! command -v ffmpeg >/dev/null 2>&1; then
-  echo "📥 ffmpeg မဆိသေးလို့ install လုပ်နေပါတယ်..."
+  echo "📥 ffmpeg မရှိသေးလို့ install လုပ်နေပါတယ်..."
   apt-get update -qq && apt-get install -y -qq ffmpeg
 fi
 echo "🧲 aria2c (torrent) စစ်နေပါတယ်..."
@@ -65,6 +79,13 @@ if [ -f "$SVC_FILE" ] && ! grep -q "python -u" "$SVC_FILE"; then
   sed -i 's|/venv/bin/python |/venv/bin/python -u |' "$SVC_FILE"
   systemctl daemon-reload
   echo "🔧 service: python -u (unbuffered logs) ထည့်ပြီးပြီ"
+fi
+if [ -f "$SVC_FILE" ] && ! grep -q "^User=" "$SVC_FILE"; then
+  echo "ℹ️ service ကို non-root user နဲ့ ပြန်သွင်းချင်ရင် install.sh ကို ပြန် run ပါ ( .env မပျက်ပါ)."
+fi
+if id -u "$SERVICE_USER" >/dev/null 2>&1; then
+  chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
+  [ -f "$INSTALL_DIR/.env" ] && chmod 600 "$INSTALL_DIR/.env"
 fi
 systemctl restart "$SERVICE_NAME"
 sleep 2

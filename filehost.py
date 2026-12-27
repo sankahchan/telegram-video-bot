@@ -115,12 +115,13 @@ def _mega_download(url, tmpdir):
             % (size_mb, _MAX_MB, size_mb, _MAX_MB))
     try:
         from mega import Mega
-    except ImportError:
+    except Exception:
         raise FileHostError(
             "no_lib",
-            "📦 mega.py မရှိသေးပါ - VPS မှာ update.sh run ပေးပါ:\n"
+            "📦 MEGA library မရှိ/မကိုက်ညီသေးပါ - VPS မှာ update.sh run ပေးပါ:\n"
             "bash /opt/tg-video-bot/update.sh\n\n"
-            "📦 mega.py isn't installed - run update.sh on the VPS.")
+            "📦 The MEGA library is missing or incompatible - "
+            "run update.sh on the VPS.")
     try:
         out = Mega().login().download_url(url, dest_path=tmpdir + "/")
     except FileHostError:

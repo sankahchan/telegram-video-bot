@@ -12,6 +12,7 @@ venv/
 # OS / misc
 .DS_Store
 *.zip
+*.tmp
 
 # Runtime data (per-install, never commit)
 /stats.json
@@ -19,12 +20,15 @@ venv/
 /watchlist.json
 /night_queue.json
 /settings.json
+/bookmarks.json
 /cookies.txt
 /cookies_youtube.txt
 /cookies_instagram.txt
 /cookies_twitter.txt
+/cookies_tiktok.txt
 /fileid_cache.json
 /follows.json
 /deadwatch.json
 /token.json
 /client_secret.json
+/.playwright/

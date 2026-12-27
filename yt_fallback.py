@@ -25,7 +25,7 @@ import httpx
 
 # --- configuration -----------------------------------------------------------
 # Self-hosted / permissioned cobalt API instance, e.g. http://127.0.0.1:9000/
-# (docker: ghcr.io/imput/cobalt). Optional — Piped/Invidious need no setup.
+# (docker: ghcr.io/imputnet/cobalt). Optional — Piped/Invidious need no setup.
 COBALT_API_URL = os.environ.get("COBALT_API_URL", "").strip().rstrip("/")
 COBALT_API_KEY = os.environ.get("COBALT_API_KEY", "").strip()
 

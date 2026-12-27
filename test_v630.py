@@ -186,7 +186,7 @@ check("_is_botwall_error helper defined", "def _is_botwall_error" in src)
 check("botwall breaks to fallback", "botwalled = True" in src)
 check("botwall flag breaks outer loop", "if result or botwalled:" in src)
 check("botwall error no longer in instant-raise path",
-      "if _is_youtube(url) and _is_botwall_error(e):" in src)
+      "if _is_youtube(curl) and _is_botwall_error(e):" in src)
 # the old bug: bot-check error raised before the fallback block could run
 check("fallback block reachable after botwall",
       src.index("botwalled = True") < src.index("youtube_fallback_url, url"))

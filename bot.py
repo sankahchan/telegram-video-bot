@@ -1,9 +1,9 @@
 """
-Restricted Telegram Media + Web Video Downloader Bot (v5.2)
+Restricted Telegram Media + Web Video Downloader Bot (v6.16.1)
 ============================================================
 - python-telegram-bot (Bot API HTTP polling) : user နဲ့ စကားပြော / update လက်ခံ
-- Pyrogram user session (MTProto)            : restricted Telegram media download
-- Pyrogram bot client (MTProto)             : ပြန်ပို့ (2GB အထိ ရတယ်)
+- Kurigram user session (MTProto)            : restricted Telegram media download
+- Kurigram bot client (MTProto)              : ပြန်ပို့ (2GB အထိ ရတယ်)
 - yt-dlp                                    : YouTube / TikTok / Facebook / Instagram / X + ရာချီတဲ့ sites
 
 Features:
@@ -82,7 +82,7 @@ from subs import (search_movies, movie_subtitles, movie_languages,
                       download_subtitle, LANG_ALIASES)  # noqa: E402
 import gdrive  # noqa: E402  (google libs imported lazily inside)
 
-from pyrogram import Client as PyroClient
+from pyrogram import Client as PyroClient  # Kurigram drop-in
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
@@ -1651,7 +1651,7 @@ async def ytcheck_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         L.append(f"• PO-token server: ❌ down ({st['pot_url']})")
         L.append("  run: docker run -d --restart unless-stopped "
                  "--name pot-provider -p 127.0.0.1:4416:4416 "
-                 "brainicism/bgutil-ytdlp-pot-provider")
+                 "brainicism/bgutil-ytdlp-pot-provider:2.0.2")
     if st["cookies"]:
         L.append(f"• cookies: ✅ {st['cookies']}")
     else:
@@ -3754,8 +3754,8 @@ async def follow_job(context: ContextTypes.DEFAULT_TYPE):
                                                True, status=msg)
                     else:
                         tbytes = await asyncio.to_thread(_fetch_bytes, link)
-                        tpath = os.path.join(
-                            tempfile.mkdtemp(), "follow.torrent")
+                        tmpdir = tempfile.mkdtemp(prefix="follow_")
+                        tpath = os.path.join(tmpdir, "follow.torrent")
                         with open(tpath, "wb") as fh:
                             fh.write(tbytes)
                         try:
@@ -3765,10 +3765,7 @@ async def follow_job(context: ContextTypes.DEFAULT_TYPE):
                                     link.encode()).hexdigest(),
                                 tdata=tbytes, status=msg)
                         finally:
-                            try:
-                                os.unlink(tpath)
-                            except OSError:
-                                pass
+                            shutil.rmtree(tmpdir, ignore_errors=True)
                 except Exception as e:
                     traceback.print_exc()
                     ok = False
@@ -4285,6 +4282,16 @@ async def deliver(uid: int, chat_id: int, path: str, caption: str,
     s = st(uid)
     mode = s["mode"]
     caption = build_caption(caption)
+    try:
+        size_mb = os.path.getsize(path) / 1048576
+    except OSError:
+        size_mb = 0
+    if size_mb > MAX_TORRENT_FILE_MB:
+        raise RuntimeError(
+            f"File ကြီးလွန်းပါတယ် ({size_mb:.0f}MB > {MAX_TORRENT_FILE_MB}MB) — "
+            f"Telegram က 2GB ထိပဲ ပို့လို့ရပါတယ်.\n\n"
+            f"File too large ({size_mb:.0f}MB > {MAX_TORRENT_FILE_MB}MB) — "
+            f"Telegram caps at 2GB.")
     prog = (make_up_progress(status, os.path.basename(path),
                              asyncio.get_running_loop())
             if status is not None else None)
@@ -5096,6 +5103,14 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE,
                 with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
                     for p, _, _, _ in collected:
                         z.write(p, os.path.basename(p))
+                zip_mb = os.path.getsize(zpath) / 1048576
+                if zip_mb > MAX_TORRENT_FILE_MB:
+                    raise RuntimeError(
+                        f"ZIP ကြီးလွန်းပါတယ် ({zip_mb:.0f}MB > "
+                        f"{MAX_TORRENT_FILE_MB}MB) — Telegram က 2GB ထိပဲ "
+                        f"ပို့လို့ရပါတယ်.\n\n"
+                        f"ZIP too large ({zip_mb:.0f}MB > "
+                        f"{MAX_TORRENT_FILE_MB}MB) — Telegram caps at 2GB.")
                 await status.edit_text("📦 ZIP ပေါင်းနေပါတယ်...")
                 await bot_client.send_document(
                     chat_id, zpath,
@@ -5382,6 +5397,21 @@ async def post_shutdown(application: Application):
     await user.stop()
 
 
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Last-resort handler so uncaught exceptions are logged and the user
+    gets a short bilingual notice instead of a silent failure."""
+    err = context.error
+    print(f"❌ unhandled error: {type(err).__name__}: {err}", flush=True)
+    traceback.print_exception(type(err), err, err.__traceback__ if err else None)
+    try:
+        if isinstance(update, Update) and update.effective_message:
+            await update.effective_message.reply_text(
+                "❌ အမှားတစ်ခု ဖြစ်သွားပါတယ် — ခဏနေ ပြန်စမ်းပါ.\n\n"
+                "❌ Something went wrong — please try again.")
+    except Exception:
+        pass
+
+
 def main():
     app = (
         Application.builder()
@@ -5457,6 +5487,7 @@ def main():
         jq.run_repeating(deadwatch_job, interval=1800, first=240)
         jq.run_repeating(expiry_job, interval=86400, first=120)
         print("⏰ background jobs: watch (5min), night queue (1h), follow (30min), deadwatch (30min), expiry (24h)")
+    app.add_error_handler(on_error)
     print("📡 Polling စတင်နေပါပြီ...")
     app.run_polling()
 

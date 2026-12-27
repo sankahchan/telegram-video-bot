@@ -2,12 +2,16 @@
 
 All files live next to this script (DATA_DIR). Writes are atomic
 (write temp + rename) so a crash never corrupts the file.
+A process-wide reentrant lock serializes read-modify-write so concurrent
+Telegram updates cannot lose each other's changes.
 """
 import json
 import os
+import threading
 import time
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
+STORE_LOCK = threading.RLock()
 
 
 def _path(name: str) -> str:
@@ -29,6 +33,16 @@ def _save(name: str, data) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     os.replace(tmp, p)
+
+
+def _locked(method):
+    """Serialize a store method on STORE_LOCK (reentrant)."""
+    def wrapper(*args, **kwargs):
+        with STORE_LOCK:
+            return method(*args, **kwargs)
+    wrapper.__name__ = getattr(method, "__name__", "wrapper")
+    wrapper.__doc__ = getattr(method, "__doc__", None)
+    return wrapper
 
 
 # ---------------------------------------------------------------- stats
@@ -339,3 +353,19 @@ class SettingsStore:
         u = all_d.setdefault(str(user_id), {})
         u[key] = value
         _save(self.FILE, all_d)
+
+
+def locked_methods(cls):
+    """Apply STORE_LOCK to every public method of a store class."""
+    for name, val in list(vars(cls).items()):
+        if callable(val) and not name.startswith("_"):
+            setattr(cls, name, _locked(val))
+    return cls
+
+
+locked_methods(StatsStore)
+locked_methods(UserStore)
+locked_methods(BookmarkStore)
+locked_methods(WatchStore)
+locked_methods(QueueStore)
+locked_methods(SettingsStore)

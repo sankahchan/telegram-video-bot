@@ -6,6 +6,7 @@ A link that was already downloaded+sent is re-sent via its Telegram file_id
 import hashlib
 import json
 import os
+import threading
 import time
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +31,7 @@ class FileIdCache:
     def __init__(self, path: str = CACHE_FILE, ttl: int = TTL_SECONDS):
         self.path = path
         self.ttl = ttl
+        self._lock = threading.RLock()
         self.data = self._load()
 
     def _load(self) -> dict:
@@ -56,21 +58,24 @@ class FileIdCache:
         os.replace(tmp, self.path)  # atomic
 
     def get(self, key: str):
-        return self.data.get(key)
+        with self._lock:
+            return self.data.get(key)
 
     def set(self, key: str, file_id: str, kind: str, caption: str = "") -> None:
-        self.data[key] = {"file_id": file_id, "kind": kind,
-                          "caption": caption or "", "ts": time.time()}
-        try:
-            self._save()
-        except Exception as e:
-            print(f"⚠️ file_id cache save failed: {e}")
+        with self._lock:
+            self.data[key] = {"file_id": file_id, "kind": kind,
+                              "caption": caption or "", "ts": time.time()}
+            try:
+                self._save()
+            except Exception as e:
+                print(f"⚠️ file_id cache save failed: {e}")
 
     def clear(self) -> int:
-        n = len(self.data)
-        self.data = {}
-        try:
-            self._save()
-        except Exception:
-            pass
-        return n
+        with self._lock:
+            n = len(self.data)
+            self.data = {}
+            try:
+                self._save()
+            except Exception:
+                pass
+            return n

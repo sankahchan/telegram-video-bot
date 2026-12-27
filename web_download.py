@@ -90,7 +90,7 @@ def pot_server_hint() -> str:
         "ထုတ်မပေးတာ ဒီနည်းနဲ့ free ဖြေရှင်းလို့ရပါတယ်. VPS မှာ run ပါ:\n"
         "  docker run -d --restart unless-stopped \\\n"
         "    --name pot-provider -p 127.0.0.1:4416:4416 \\\n"
-        "    brainicism/bgutil-ytdlp-pot-provider\n"
+        "    brainicism/bgutil-ytdlp-pot-provider:2.0.2\n"
         "ပြီးရင်: sudo systemctl restart tg-video-bot\n"
         "ပြီးရင် link ပြန်ပို့ပါ — /ytcheck နဲ့ server တက်မတက် စစ်လို့ရပါတယ်.\n\n"
         "The free PO-token server isn't running on the VPS — that's why "
@@ -229,6 +229,24 @@ def direct_file_kind(url: str) -> str:
 # Telegram (MTProto) can send up to 2GB; torrents already allow ~1.9GB total.
 # Direct HTTP downloads (X/Twitter, TikTok, direct links) use the same cap.
 DIRECT_MAX_MB = 1900
+
+
+def _enforce_download_cap(path: str, max_mb: int = DIRECT_MAX_MB) -> None:
+    """Reject (and delete) a finished download that exceeds the Telegram cap."""
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return
+    if size > max_mb * 1048576:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise RuntimeError(
+            f"File ကြီးလွန်းပါတယ် ({size / 1048576:.0f}MB > {max_mb}MB) — "
+            f"Telegram က 2GB ထိပဲ ပို့လို့ရပါတယ်.\n\n"
+            f"File too large ({size / 1048576:.0f}MB > {max_mb}MB) — "
+            f"Telegram caps at 2GB.")
 
 
 async def download_direct_file(url: str, tmpdir: str, max_mb: int = DIRECT_MAX_MB,
@@ -1029,6 +1047,7 @@ async def download_web(url: str, tmpdir: str, quality: str = "high",
                     "network", f"X cascade download corrupt: {reason}")
             path = await asyncio.to_thread(normalize_web_video, path)
             title = (item.get("title") or "x_video").strip() or "x_video"
+            _enforce_download_cap(path)
             return path, title
         except XMediaError as e:
             x_error = e
@@ -1052,6 +1071,7 @@ async def download_web(url: str, tmpdir: str, quality: str = "high",
             if not audio_only:
                 path = await asyncio.to_thread(normalize_web_video, path)
             title = (item.get("title") or "tiktok_video").strip() or "tiktok_video"
+            _enforce_download_cap(path)
             return path, title
         except TikTokMediaError as e:
             tiktok_error = e
@@ -1074,6 +1094,7 @@ async def download_web(url: str, tmpdir: str, quality: str = "high",
                     "network", f"VK cascade download corrupt: {reason}")
             path = await asyncio.to_thread(normalize_web_video, path)
             title = (item.get("title") or "vk_video").strip() or "vk_video"
+            _enforce_download_cap(path)
             return path, title
         except VkMediaError as e:
             vk_error = e
@@ -1296,6 +1317,7 @@ async def download_web(url: str, tmpdir: str, quality: str = "high",
                         f"fallback file failed verify: {reason}")
                 if not audio_only:
                     path = await asyncio.to_thread(normalize_web_video, path)
+                _enforce_download_cap(path)
                 return path, title
             except Exception as fe:
                 print(f"⚠️ YouTube fallback chain failed: {fe}", flush=True)
@@ -1307,4 +1329,5 @@ async def download_web(url: str, tmpdir: str, quality: str = "high",
     path, title = result
     if not path or not os.path.exists(path):
         raise RuntimeError("download ပြီးပေမယ့် file မတွေ့ပါ")
+    _enforce_download_cap(path)
     return path, title
